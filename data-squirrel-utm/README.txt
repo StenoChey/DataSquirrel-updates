@@ -1,7 +1,10 @@
 === DataSquirrel – UTM Tracking for Gravity Forms ===
 Tags: utm, attribution, gravity forms, marketing, tracking
+Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Capture. Stash. Connect. Never lose a lead's trail.
 
@@ -14,7 +17,7 @@ Supports standard and additional UTMs, configurable custom utm_* keys, advertisi
 1. Deactivate the original UTM plugin or Steno, if installed.
 2. Upload the DataSquirrel ZIP via Plugins > Add New > Upload Plugin and activate.
 3. Add native Hidden fields to Gravity Forms, with labels such as utm_source, utm_medium and utm_campaign.
-4. Open DataSquirrel in the WordPress admin menu and review mappings. Manual mappings take precedence. No fields are automatically created.
+4. Open DataSquirrel in the WordPress admin menu and review mappings. Manual mappings take precedence. Fields are never created on their own: use Add fields on a form to create the hidden fields you select.
 5. Clear page caches after changing settings.
 
 == Frequently Asked Questions ==
@@ -29,7 +32,14 @@ Visit a form page with ?utm_source=facebook&utm_medium=paid_social&utm_campaign=
 = Will existing mappings survive? =
 DataSquirrel 1.0.0 settings retain the same option key. Steno and older original plugin mappings are not migrated. Historical entries are not modified.
 
+== Updates ==
+Updates arrive in Plugins > Updates from the plugin's GitHub releases (github.com/StenoChey/DataSquirrel-updates). No account or key is needed.
+
 == Changelog ==
+= 1.6.1 =
+GPL-2.0-or-later licence (LICENSE.txt), updated readme and changelog.
+= 1.2.0 – 1.6.0 =
+Updates from GitHub releases in Plugins > Updates. Add fields: create selected hidden UTM fields on a form from the DataSquirrel screen. Monthly lead source report with print. Additional UTM keys and advertising click IDs.
 = 1.1.0 =
 Branded admin dashboard, mascot menu icon, collapsible form mappings, mapped-field counts, tagline and improved documentation. Removed legacy Steno payload fallback.
 = 1.0.0 =
@@ -51,3 +61,7 @@ Per-form opt-in tracking selection. Apply creates only selected missing hidden f
 
 = 1.6.0 =
 GitHub stable-release update channel. Public releases only; no credential embedded. WordPress 5.8+ required for update discovery. Front-end attribution still makes no external network requests; WordPress update checks contact GitHub.
+
+== License ==
+DataSquirrel is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 2 or (at your option) any later version. See LICENSE.txt.
+Copyright Stehan van Zyl | Functions Incorporated.

@@ -2,18 +2,20 @@
 /**
  * Plugin Name: DataSquirrel – UTM Tracking for Gravity Forms
  * Description: First-touch campaign attribution for all Gravity Forms, with automatic and manual hidden field mapping.
- * Version: 1.6.0
+ * Version: 1.6.1
  * Update URI: https://github.com/StenoChey/DataSquirrel-updates
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Stehan van Zyl | Functions Incorporated
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: data-squirrel-utm
  */
 if (!defined('ABSPATH')) exit;
 final class DataSquirrel_UTM {
     const OPTION = 'data_squirrel_utm_settings';
     const KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_keyword','utm_content','utm_id','utm_source_platform','utm_creative_format','utm_marketing_tactic','gclid','gbraid','wbraid','fbclid','msclkid','ttclid','li_fat_id','landing_page','referrer','captured_at'];
-    const VERSION = '1.6.0';
+    const VERSION = '1.6.1';
     public static function init() {
         add_action('wp_enqueue_scripts', [__CLASS__, 'enqueue'], 1);
         add_filter('gform_pre_validation', [__CLASS__, 'pre_validation']);
