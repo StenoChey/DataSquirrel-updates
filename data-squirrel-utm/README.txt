@@ -2,7 +2,7 @@
 Tags: utm, attribution, gravity forms, marketing, tracking
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,8 +16,8 @@ Supports standard and additional UTMs, configurable custom utm_* keys, advertisi
 == Installation ==
 1. Deactivate the original UTM plugin or Steno, if installed.
 2. Upload the DataSquirrel ZIP via Plugins > Add New > Upload Plugin and activate.
-3. Add native Hidden fields to Gravity Forms, with labels such as utm_source, utm_medium and utm_campaign.
-4. Open DataSquirrel in the WordPress admin menu and review mappings. Manual mappings take precedence. Fields are never created on their own: use Add fields on a form to create the hidden fields you select.
+3. Open DataSquirrel > Squirrel Capture and open a form. Tick the data to store (or use Common UTMs) and click Save tracking. DataSquirrel adds a Hidden field for each ticked item that has no field yet.
+4. Already have hidden fields? Choose them under Stored in. Fields labelled with the key (for example utm_campaign) are matched automatically. Manual choices take precedence.
 5. Clear page caches after changing settings.
 
 == Frequently Asked Questions ==
@@ -36,6 +36,8 @@ DataSquirrel 1.0.0 settings retain the same option key. Steno and older original
 Updates arrive in Plugins > Updates from the plugin's GitHub releases (github.com/StenoChey/DataSquirrel-updates). No account or key is needed.
 
 == Changelog ==
+= 1.6.2 =
+Fix: administrators got "Not permitted" when creating tracking fields; Gravity Forms permissions are now checked the way Gravity Forms does. Redesigned Squirrel Capture screen: one card per form with a status badge, data grouped into Campaign, Ad click IDs and Visit details with plain-language names, quick select (Common UTMs / All / None), a live status per row, and one Save that both adds missing hidden fields and stores field choices.
 = 1.6.1 =
 GPL-2.0-or-later licence (LICENSE.txt), updated readme and changelog.
 = 1.2.0 – 1.6.0 =

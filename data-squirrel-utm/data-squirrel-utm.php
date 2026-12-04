@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DataSquirrel – UTM Tracking for Gravity Forms
  * Description: First-touch campaign attribution for all Gravity Forms, with automatic and manual hidden field mapping.
- * Version: 1.6.1
+ * Version: 1.6.2
  * Update URI: https://github.com/StenoChey/DataSquirrel-updates
  * Requires at least: 5.8
  * Requires PHP: 7.4
@@ -15,14 +15,14 @@ if (!defined('ABSPATH')) exit;
 final class DataSquirrel_UTM {
     const OPTION = 'data_squirrel_utm_settings';
     const KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_keyword','utm_content','utm_id','utm_source_platform','utm_creative_format','utm_marketing_tactic','gclid','gbraid','wbraid','fbclid','msclkid','ttclid','li_fat_id','landing_page','referrer','captured_at'];
-    const VERSION = '1.6.1';
+    const VERSION = '1.6.2';
     public static function init() {
         add_action('wp_enqueue_scripts', [__CLASS__, 'enqueue'], 1);
         add_filter('gform_pre_validation', [__CLASS__, 'pre_validation']);
         add_action('gform_pre_submission', [__CLASS__, 'pre_submission']);
         add_action('admin_menu', [__CLASS__, 'admin_menu']);
         add_action('admin_post_data_squirrel_utm_save', [__CLASS__, 'save']);
-        add_action('admin_post_dsq_add_fields', [__CLASS__, 'add_fields']);
+        add_action('admin_post_dsq_save_form', [__CLASS__, 'save_form']);
     }
     private static function settings() {
         $s = get_option(self::OPTION, []);
@@ -35,6 +35,12 @@ final class DataSquirrel_UTM {
         return array_values(array_unique(array_merge(self::KEYS, $custom)));
     }
     private static function gf_ready() { return class_exists('GFAPI'); }
+    // Administrators get Gravity Forms access through gform_full_access, not the individual caps,
+    // so ask Gravity Forms itself (it checks both) instead of current_user_can('gravityforms_edit_forms').
+    private static function can_edit_forms() {
+        if (class_exists('GFCommon') && method_exists('GFCommon', 'current_user_can_any')) return (bool)GFCommon::current_user_can_any('gravityforms_edit_forms');
+        return current_user_can('gform_full_access') || current_user_can('gravityforms_edit_forms');
+    }
     // Gravity Forms supports both a dedicated Hidden field and a regular single-input
     // field whose Advanced > Visibility setting is Hidden. Handle both forms safely.
     private static function is_mappable_hidden($field) {
@@ -105,7 +111,7 @@ final class DataSquirrel_UTM {
     }
     public static function admin_menu() {
          $hook = add_menu_page('DataSquirrel UTM Tracking', 'DataSquirrel', 'manage_options', 'data-squirrel-utm', [__CLASS__, 'mapping'], plugins_url('assets/menu-icon.png', __FILE__), 57);
-        add_action('admin_print_styles-' . $hook, static function() { wp_enqueue_style('data-squirrel-admin', plugins_url('assets/admin.css', __FILE__), [], self::VERSION); wp_enqueue_script('data-squirrel-report', plugins_url('assets/report.js', __FILE__), [], self::VERSION, true); });
+        add_action('admin_print_styles-' . $hook, static function() { wp_enqueue_style('data-squirrel-admin', plugins_url('assets/admin.css', __FILE__), [], self::VERSION); wp_enqueue_script('data-squirrel-admin', plugins_url('assets/admin.js', __FILE__), [], self::VERSION, true); });
     }
     private static function report_source($entry, $map) {
         $get = static function($key) use ($entry,$map) { return isset($map[$key]) ? strtolower(trim((string)($entry[(string)$map[$key]] ?? ''))) : ''; };
@@ -191,96 +197,134 @@ final class DataSquirrel_UTM {
         foreach (['overview'=>'Squirrel Insights','mapping'=>'Squirrel Capture','reports'=>'Squirrel Reports'] as $key=>$label) echo '<a class="nav-tab '.($tab===$key?'nav-tab-active':'').'" href="'.esc_url(admin_url('admin.php?page=data-squirrel-utm&tab='.$key)).'">'.esc_html($label).'</a>';
         echo '</nav>';
         if ($tab!=='mapping') { self::report(); echo '</div>'; return; }
-        $s = self::settings();
-        foreach (GFAPI::get_forms() as $f) {
-            $fid=absint($f['id']);
-            echo '<form id="dsq-add-'.$fid.'" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="dsq_add_fields"><input type="hidden" name="form_id" value="'.$fid.'">';
-            wp_nonce_field('dsq_add_fields_'.$fid); echo '</form>';
-        }
-        if (isset($_GET['dsq_added'])) echo '<div class="notice notice-success is-dismissible"><p>Tracking selection saved. '.absint($_GET['dsq_added']).' new hidden fields created. Historical fields retained.</p></div>';
-        echo '<form action="' . esc_url(admin_url('admin-post.php')) . '" method="post"><input type="hidden" name="action" value="data_squirrel_utm_save">';
-        wp_nonce_field('data_squirrel_utm_save');
-        echo '<section class="dsq-panel"><h2>Capture settings</h2><p><label><input type="checkbox" name="enabled" value="1" ' . checked($s['enabled'], 1, false) . '> Enable capture</label></p>';
-        echo '<p>Additional custom UTM keys (save before mapping): <input type="text" name="custom_keys" size="65" value="' . esc_attr($s['custom_keys']) . '" placeholder="utm_platform, utm_id"></p>';
-        if (isset($_GET['updated'])) echo '<div class="notice notice-success is-dismissible"><p>DataSquirrel settings saved.</p></div>';
-        echo '<p class="description">No external requests or tracking cookies. Session storage may require consent; configure your consent manager as needed.</p></section><h2>Form mappings</h2><p>Use matching hidden field labels for automatic mapping, or choose fields manually. Expand each form to configure it.</p>';
-        if (self::gf_ready()) foreach (GFAPI::get_forms() as $form) {
-            $id = absint($form['id']); $hidden = [];
-            foreach (($form['fields'] ?? []) as $field) if (self::is_mappable_hidden($field)) $hidden[$field->id] = $field->label . ' (#' . $field->id . ')';
-            $chosen=self::selected_keys($form); $active=self::maps_for_form($form); $historical=self::maps_for_form($form,true);
-            echo '<details class="dsq-panel"><summary><strong>'.esc_html($form['title']).'</strong> <span>Form #'.$id.' · '.count($chosen).' selected · '.count($active).' active</span></summary>';
-            echo '<p>Select only the data you want to track. Unchecking a field stops DataSquirrel populating it; existing hidden fields and historical entries are retained.</p><div class="dsq-field-options">';
-            foreach(self::all_keys() as $key) {
-                echo '<label><input form="dsq-add-'.$id.'" type="checkbox" name="selected[]" value="'.esc_attr($key).'" '.checked(in_array($key,$chosen,true),true,false).'> '.esc_html(strtoupper(str_replace('_',' ',$key))).(isset($historical[$key])?' <small>(existing)</small>':'').'</label>';
-            }
-            echo '</div><p><button type="submit" form="dsq-add-'.$id.'" class="button button-primary">Apply tracking selection</button> <span class="description">Save pending manual mappings first.</span></p>';
-            if(count($active)<count($chosen)) echo '<p class="description">Some selected fields are not mapped. Apply your selection to create them.</p>';
-            if (!$hidden) {echo '<p>No existing hidden fields. Select your preferred tracking fields above to create them.</p></details>'; continue;}
-            echo '<table class="widefat striped" style="max-width:720px"><thead><tr><th>Attribution key</th><th>Hidden field</th></tr></thead><tbody>';
-            foreach (self::all_keys() as $key) {
-                $name = 'maps[' . $id . '][' . $key . ']'; $saved = $s['forms'][$id][$key] ?? '';
-                echo '<tr><td><code>' . esc_html($key) . '</code></td><td><select name="' . esc_attr($name) . '"><option value="">Automatic / not mapped</option>';
-                foreach ($hidden as $field_id=>$label) echo '<option value="' . absint($field_id) . '" ' . selected((string)$saved,(string)$field_id,false) . '>' . esc_html($label) . '</option>';
-                echo '</select></td></tr>';
-            }
-            echo '</tbody></table></details>';
-        }
-        submit_button('Save Settings');
-        echo '</form><footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>';
+        self::capture_tab();
+        echo '<footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>';
     }
-    public static function add_fields() {
-        if (!current_user_can('manage_options') || !current_user_can('gravityforms_edit_forms')) wp_die('Not permitted');
-        $id=absint($_POST['form_id'] ?? 0);
-        check_admin_referer('dsq_add_fields_'.$id);
+    const LABELS = [
+        'utm_source'=>['Source','Where the visit came from, e.g. google, facebook, newsletter'],
+        'utm_medium'=>['Medium','Type of traffic, e.g. cpc, email, social'],
+        'utm_campaign'=>['Campaign','Campaign name, e.g. spring_sale'],
+        'utm_term'=>['Term','Paid search keyword'],
+        'utm_keyword'=>['Keyword','Keyword (alternative to term)'],
+        'utm_content'=>['Content','Ad or link variant'],
+        'utm_id'=>['Campaign ID','Campaign ID from the ad platform'],
+        'utm_source_platform'=>['Source platform','Platform that manages the campaign'],
+        'utm_creative_format'=>['Creative format','e.g. video, banner'],
+        'utm_marketing_tactic'=>['Marketing tactic','e.g. remarketing, prospecting'],
+        'gclid'=>['Google Ads click','Google Ads click ID'],
+        'gbraid'=>['Google Ads click (iOS app)','Google Ads iOS app click ID'],
+        'wbraid'=>['Google Ads click (iOS web)','Google Ads iOS web click ID'],
+        'fbclid'=>['Meta click','Facebook or Instagram click ID'],
+        'msclkid'=>['Microsoft Ads click','Microsoft / Bing Ads click ID'],
+        'ttclid'=>['TikTok click','TikTok Ads click ID'],
+        'li_fat_id'=>['LinkedIn click','LinkedIn Ads click ID'],
+        'landing_page'=>['Landing page','First page the visitor arrived on'],
+        'referrer'=>['Referring site','Site the visitor came from'],
+        'captured_at'=>['First visit time','When the campaign data was captured'],
+    ];
+    const GROUPS = ['utm'=>'Campaign (UTM)', 'clicks'=>'Ad click IDs', 'visit'=>'Visit details'];
+    const COMMON = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'];
+    private static function key_group($key) {
+        if (in_array($key, ['gclid','gbraid','wbraid','fbclid','msclkid','ttclid','li_fat_id'], true)) return 'clicks';
+        if (in_array($key, ['landing_page','referrer','captured_at'], true)) return 'visit';
+        return 'utm';
+    }
+    private static function key_label($key) {
+        return self::LABELS[$key] ?? [ucfirst(str_replace('_', ' ', preg_replace('/^utm_/', '', $key))), 'Custom UTM key'];
+    }
+    private static function capture_tab() {
+        $s = self::settings();
+        if (isset($_GET['dsq_saved'])) {
+            $added = absint($_GET['dsq_added'] ?? 0);
+            echo '<div class="notice notice-success is-dismissible"><p><strong>Tracking saved.</strong> '.($added ? esc_html(sprintf(_n('%d hidden field was added to the form.', '%d hidden fields were added to the form.', $added), $added)) : 'No new fields were needed.').'</p></div>';
+        }
+        if (isset($_GET['updated'])) echo '<div class="notice notice-success is-dismissible"><p><strong>Capture settings saved.</strong></p></div>';
+        echo '<form class="dsq-panel dsq-settings" action="'.esc_url(admin_url('admin-post.php')).'" method="post"><input type="hidden" name="action" value="data_squirrel_utm_save">';
+        wp_nonce_field('data_squirrel_utm_save');
+        echo '<div class="dsq-settings-row"><div><h2>Capture</h2><p>Reads campaign data from the page URL and keeps it for this browser tab (up to 24 hours). No cookies and no external requests.</p></div>';
+        echo '<label class="dsq-switch"><input type="checkbox" name="enabled" value="1" '.checked($s['enabled'], 1, false).'><span aria-hidden="true"></span>Capture on</label></div>';
+        echo '<div class="dsq-settings-row dsq-settings-keys"><label for="dsq-custom">Extra UTM keys <small>optional, comma separated</small></label><input id="dsq-custom" type="text" name="custom_keys" value="'.esc_attr($s['custom_keys']).'" placeholder="utm_platform, utm_audience"><button class="button">Save settings</button></div>';
+        echo '<p class="description">Session storage may need visitor consent in some regions; set this up in your consent manager.</p></form>';
+        $forms = GFAPI::get_forms();
+        echo '<div class="dsq-section-head"><h2>Forms</h2><p>For each form, tick the data to store with every entry and click <strong>Save</strong>. DataSquirrel adds the hidden fields it needs and fills them when the form is submitted. Already have hidden fields? Pick them under <em>Stored in</em>.</p></div>';
+        if (!$forms) { echo '<div class="dsq-panel"><p>No Gravity Forms forms yet.</p></div>'; return; }
+        foreach ($forms as $form) self::form_card($form, count($forms) === 1 || absint($_GET['dsq_saved'] ?? 0) === absint($form['id']));
+    }
+    private static function form_card($form, $open) {
+        $id = absint($form['id']); $hidden = [];
+        foreach (($form['fields'] ?? []) as $field) if (self::is_mappable_hidden($field)) $hidden[(int)$field->id] = ($field->label !== '' ? $field->label : 'Hidden field') . ' (#' . $field->id . ')';
+        $chosen = self::selected_keys($form); $active = self::maps_for_form($form); $current = self::maps_for_form($form, true);
+        $missing = count(array_diff($chosen, array_keys($active)));
+        if (!$chosen) { $tone = 'off'; $pill = 'Not tracking'; }
+        elseif ($missing) { $tone = 'warn'; $pill = sprintf(_n('%d needs a field', '%d need a field', $missing), $missing); }
+        else { $tone = 'ok'; $pill = sprintf(_n('Tracking %d item', 'Tracking %d items', count($chosen)), count($chosen)); }
+        echo '<details class="dsq-form"'.($open ? ' open' : '').'><summary><span class="dsq-form-title"><strong>'.esc_html($form['title']).'</strong><small>Form #'.$id.' · '.esc_html(sprintf(_n('%d hidden field', '%d hidden fields', count($hidden)), count($hidden))).'</small></span><span class="dsq-pill dsq-pill-'.$tone.'">'.esc_html($pill).'</span></summary>';
+        echo '<form class="dsq-form-body" method="post" action="'.esc_url(admin_url('admin-post.php')).'" data-dsq-form><input type="hidden" name="action" value="dsq_save_form"><input type="hidden" name="form_id" value="'.$id.'">';
+        wp_nonce_field('dsq_save_form_'.$id);
+        echo '<div class="dsq-toolbar"><span>Select</span><button type="button" class="button button-small" data-dsq-select="'.esc_attr(implode(',', self::COMMON)).'">Common UTMs</button><button type="button" class="button button-small" data-dsq-select="all">All</button><button type="button" class="button button-small" data-dsq-select="">None</button></div>';
+        $grouped = [];
+        foreach (self::all_keys() as $key) $grouped[self::key_group($key)][] = $key;
+        foreach (self::GROUPS as $g => $title) {
+            if (empty($grouped[$g])) continue;
+            echo '<table class="dsq-table"><caption>'.esc_html($title).'</caption><thead><tr><th class="dsq-col-track"><span class="screen-reader-text">Track</span></th><th>Data</th><th class="dsq-col-field">Stored in</th><th class="dsq-col-status">Status</th></tr></thead><tbody>';
+            foreach ($grouped[$g] as $key) {
+                [$name, $desc] = self::key_label($key); $on = in_array($key, $chosen, true); $fid = $current[$key] ?? 0; $uid = 'dsq-'.$id.'-'.$key;
+                echo '<tr class="dsq-row'.($on ? ' is-on' : '').'"><td class="dsq-col-track"><input type="checkbox" id="'.esc_attr($uid).'" name="selected[]" value="'.esc_attr($key).'" '.checked($on, true, false).'></td>';
+                echo '<td><label for="'.esc_attr($uid).'"><strong>'.esc_html($name).'</strong> <code>'.esc_html($key).'</code><small>'.esc_html($desc).'</small></label></td>';
+                echo '<td class="dsq-col-field"><select name="maps['.esc_attr($key).']" aria-label="'.esc_attr('Field for '.$name).'"><option value="">New hidden field</option>';
+                foreach ($hidden as $hid => $label) echo '<option value="'.$hid.'" '.selected($fid, $hid, false).'>'.esc_html($label).'</option>';
+                echo '</select></td><td class="dsq-col-status"><span class="dsq-status" data-status></span></td></tr>';
+            }
+            echo '</tbody></table>';
+        }
+        echo '<div class="dsq-form-foot"><p class="description">New fields are added to the end of the form as Hidden fields. Unticking stops filling a field; the field and past entries stay.</p><button class="button button-primary">Save tracking</button></div></form></details>';
+    }
+    public static function save_form() {
+        if (!current_user_can('manage_options')) wp_die('Not permitted', 403);
+        $id = absint($_POST['form_id'] ?? 0);
+        check_admin_referer('dsq_save_form_'.$id);
         if (!self::gf_ready() || !class_exists('GF_Fields')) wp_die('Gravity Forms is unavailable.');
-        $form=GFAPI::get_form($id);
+        $form = GFAPI::get_form($id);
         if (!$form || is_wp_error($form)) wp_die('Form not found.');
-        $requested=isset($_POST['selected']) && is_array($_POST['selected']) ? wp_unslash($_POST['selected']) : [];
-        $chosen=array_values(array_intersect(self::all_keys(),array_filter($requested,'is_string')));
-        $missing=array_diff($chosen,array_keys(self::maps_for_form($form,true)));
-        $max=0;
-        foreach ($form['fields'] as $field) $max=max($max,absint($field->id));
-        // Gravity Forms may retain a high-water mark for previously removed fields.
-        $max=max($max,absint($form['nextFieldId'] ?? 0));
-        // Also reserve historical entry field IDs where supported by Gravity Forms metadata.
-        // Do not reuse the current form's existing IDs.
-        $added=0;
-        foreach ($missing as $key) {
-            $label=strtoupper(str_replace('_',' ', $key));
-            $field=GF_Fields::create(['type'=>'hidden','id'=>++$max,'formId'=>$id,'label'=>$label,'adminLabel'=>$key,'inputName'=>$key,'allowsPrepopulate'=>false,'isRequired'=>false]);
-            if (!$field || is_wp_error($field)) wp_die('Unable to construct tracking field. No changes saved.');
-            $form['fields'][]=$field; $added++;
+        $keys = self::all_keys();
+        $requested = isset($_POST['selected']) && is_array($_POST['selected']) ? wp_unslash($_POST['selected']) : [];
+        $chosen = array_values(array_intersect($keys, array_filter($requested, 'is_string')));
+        $input = isset($_POST['maps']) && is_array($_POST['maps']) ? wp_unslash($_POST['maps']) : [];
+        $eligible = [];
+        foreach ($form['fields'] as $field) if (self::is_mappable_hidden($field)) $eligible[(int)$field->id] = true;
+        $manual = []; $used = [];
+        foreach ($keys as $key) {
+            $fid = absint($input[$key] ?? 0);
+            if ($fid && isset($eligible[$fid]) && !isset($used[$fid])) { $manual[$key] = $fid; $used[$fid] = true; }
         }
-        if ($added) {
-            $form['nextFieldId']=$max+1;
-            $result=GFAPI::update_form($form);
+        $before = self::settings(); $s = $before; $s['forms'][$id] = $manual; $s['selected'][$id] = $chosen;
+        update_option(self::OPTION, $s, false);
+        $missing = array_diff($chosen, array_keys(self::maps_for_form($form, true)));
+        $added = 0;
+        if ($missing) {
+            if (!self::can_edit_forms()) { update_option(self::OPTION, $before, false); wp_die('You need permission to edit Gravity Forms forms to add tracking fields. Nothing was changed.', 403); }
+            $max = 0;
+            foreach ($form['fields'] as $field) $max = max($max, absint($field->id));
+            $max = max($max, absint($form['nextFieldId'] ?? 0) - 1);
+            foreach ($missing as $key) {
+                $field = GF_Fields::create(['type'=>'hidden','id'=>++$max,'formId'=>$id,'label'=>strtoupper(str_replace('_', ' ', $key)),'adminLabel'=>$key,'inputName'=>$key,'allowsPrepopulate'=>false,'isRequired'=>false]);
+                if (!$field || is_wp_error($field)) wp_die('Unable to construct tracking field. No changes saved.');
+                $form['fields'][] = $field; $s['forms'][$id][$key] = $max; $added++;
+            }
+            $form['nextFieldId'] = $max + 1;
+            $result = GFAPI::update_form($form);
             if (is_wp_error($result) || !$result) wp_die('Unable to save form. Check Gravity Forms and try again.');
+            update_option(self::OPTION, $s, false);
         }
-        $s=self::settings(); $s['selected'][$id]=$chosen;
-        update_option(self::OPTION,$s,false);
-        wp_safe_redirect(admin_url('admin.php?page=data-squirrel-utm&tab=mapping&dsq_added='.$added)); exit;
+        wp_safe_redirect(admin_url('admin.php?page=data-squirrel-utm&tab=mapping&dsq_saved='.$id.'&dsq_added='.$added)); exit;
     }
     public static function save() {
-        if (!current_user_can('manage_options')) wp_die('Not permitted');
+        if (!current_user_can('manage_options')) wp_die('Not permitted', 403);
         check_admin_referer('data_squirrel_utm_save');
-        $input = isset($_POST['maps']) && is_array($_POST['maps']) ? wp_unslash($_POST['maps']) : [];
         $custom_keys = isset($_POST['custom_keys']) && is_string($_POST['custom_keys']) ? (string)wp_unslash($_POST['custom_keys']) : '';
         $custom_keys = implode(',', array_slice(array_unique(array_filter(preg_split('/[\s,]+/', strtolower($custom_keys)), static function($k){ return preg_match('/^utm_[a-z0-9_]{1,50}$/D', $k); })), 0, 50));
-        $allowed_keys = array_values(array_unique(array_merge(self::KEYS, array_filter(explode(',', $custom_keys)))));
-        if (!self::gf_ready()) wp_die('Gravity Forms is unavailable.');
-        $forms = [];
-        if (self::gf_ready()) foreach (GFAPI::get_forms() as $form) {
-            $id = absint($form['id']); $hidden = [];
-            foreach (($form['fields'] ?? []) as $field) if (self::is_mappable_hidden($field)) $hidden[absint($field->id)] = true;
-            $used = [];
-            foreach ($allowed_keys as $key) {
-                $field_id = absint($input[$id][$key] ?? 0);
-                if ($field_id && isset($hidden[$field_id]) && !isset($used[$field_id])) {
-                    $forms[$id][$key] = $field_id; $used[$field_id] = true;
-                }
-            }
-        }
-        update_option(self::OPTION, ['enabled'=>empty($_POST['enabled'])?0:1,'forms'=>$forms,'custom_keys'=>$custom_keys,'selected'=>self::settings()['selected']],false);
+        $s = self::settings(); $s['enabled'] = empty($_POST['enabled']) ? 0 : 1; $s['custom_keys'] = $custom_keys;
+        update_option(self::OPTION, $s, false);
         wp_safe_redirect(admin_url('admin.php?page=data-squirrel-utm&tab=mapping&updated=1')); exit;
     }
 }
