@@ -33,4 +33,25 @@ document.addEventListener('DOMContentLoaded', function () {
     // Disabled selects are not submitted; enable them so saved field choices are kept.
     form.addEventListener('submit', function () { form.querySelectorAll('select').forEach(function (s) { s.disabled = false; }); });
   });
+
+  // Squirrel Sync: field quick select, copy redirect URI, show the starting point again when the target changes.
+  document.querySelectorAll('[data-dsq-checks]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var on = button.getAttribute('data-dsq-checks') === 'all';
+      button.closest('form').querySelectorAll('input[name="columns[]"]').forEach(function (b) { b.checked = on; });
+    });
+  });
+  document.querySelectorAll('[data-dsq-copy]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var text = document.getElementById(button.getAttribute('data-dsq-copy')).textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { button.textContent = 'Copied'; });
+    });
+  });
+  document.querySelectorAll('.dsq-start[data-started]').forEach(function (set) {
+    var form = set.closest('form');
+    form.querySelectorAll('input[name="sheet"], input[name="tab"]').forEach(function (input) {
+      var initial = input.value;
+      input.addEventListener('input', function () { set.hidden = input.value === initial; });
+    });
+  });
 });

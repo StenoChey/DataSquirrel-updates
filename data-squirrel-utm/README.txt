@@ -1,8 +1,8 @@
 === DataSquirrel – UTM Tracking for Gravity Forms ===
-Tags: utm, attribution, gravity forms, marketing, tracking
+Tags: utm, attribution, gravity forms, google sheets, tracking
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.6.2
+Stable tag: 1.7.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -11,7 +11,7 @@ Capture. Stash. Connect. Never lose a lead's trail.
 == Description ==
 DataSquirrel captures first-touch campaign attribution and maps it to native Gravity Forms hidden fields. Developed by Stehan van Zyl | Functions Incorporated.
 
-Supports standard and additional UTMs, configurable custom utm_* keys, advertising click IDs, landing page, referrer and capture timestamp. Automatic matching and manual mapping are supported. No external API, RED-i, webhook or separate attribution database.
+Supports standard and additional UTMs, configurable custom utm_* keys, advertising click IDs, landing page, referrer and capture timestamp. Automatic matching and manual mapping are supported. Squirrel Sync (optional) writes Gravity Forms entries to Google Sheets: each form to its own spreadsheet and tab, with the fields you choose, on a schedule or on demand. Capture itself makes no external requests; Google is only contacted when you connect Squirrel Sync.
 
 == Installation ==
 1. Deactivate the original UTM plugin or Steno, if installed.
@@ -19,6 +19,13 @@ Supports standard and additional UTMs, configurable custom utm_* keys, advertisi
 3. Open DataSquirrel > Squirrel Capture and open a form. Tick the data to store (or use Common UTMs) and click Save tracking. DataSquirrel adds a Hidden field for each ticked item that has no field yet.
 4. Already have hidden fields? Choose them under Stored in. Fields labelled with the key (for example utm_campaign) are matched automatically. Manual choices take precedence.
 5. Clear page caches after changing settings.
+
+== Squirrel Sync (Google Sheets) ==
+1. Open DataSquirrel > Squirrel Sync and follow the one-time setup: create a Google Cloud project, turn on the Google Sheets API, set up the consent screen (Internal for Google Workspace; otherwise External and Publish app, because Testing mode signs you out after 7 days), and create a Web application client with the redirect URI shown on the screen.
+2. Paste the Client ID and Client secret, save, and click Sign in with Google.
+3. Choose the sync schedule (manual, every 15 minutes, hourly, twice a day or daily). WordPress runs it when the site gets visits; use a real server cron for exact timing.
+4. For each form: turn on sync, paste a spreadsheet link (or leave it empty to create one), set the tab name, choose all existing entries or only new ones, pick the fields, and click Save & sync now.
+Rows are only added: each entry is written once. Edits, trash and spam in Gravity Forms do not change the sheet. Values are written as plain text, so a submitted formula is never run. Row 1 holds the column names.
 
 == Frequently Asked Questions ==
 = How long is data retained? =
@@ -36,6 +43,8 @@ DataSquirrel 1.0.0 settings retain the same option key. Steno and older original
 Updates arrive in Plugins > Updates from the plugin's GitHub releases (github.com/StenoChey/DataSquirrel-updates). No account or key is needed.
 
 == Changelog ==
+= 1.7.0 =
+Squirrel Sync: write Gravity Forms entries to Google Sheets with your own Google sign-in. Per form: spreadsheet (existing or created), tab, fields, and a start from all or only new entries. Schedule via WP-Cron (manual, 15 minutes, hourly, twice daily, daily), Sync now buttons, and connection and last-sync status on the screen.
 = 1.6.2 =
 Fix: administrators got "Not permitted" when creating tracking fields; Gravity Forms permissions are now checked the way Gravity Forms does. Redesigned Squirrel Capture screen: one card per form with a status badge, data grouped into Campaign, Ad click IDs and Visit details with plain-language names, quick select (Common UTMs / All / None), a live status per row, and one Save that both adds missing hidden fields and stores field choices.
 = 1.6.1 =

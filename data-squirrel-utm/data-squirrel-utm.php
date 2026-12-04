@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: DataSquirrel – UTM Tracking for Gravity Forms
- * Description: First-touch campaign attribution for all Gravity Forms, with automatic and manual hidden field mapping.
- * Version: 1.6.2
+ * Description: First-touch campaign attribution for all Gravity Forms, with automatic and manual hidden field mapping, and entry sync to Google Sheets.
+ * Version: 1.7.0
  * Update URI: https://github.com/StenoChey/DataSquirrel-updates
  * Requires at least: 5.8
  * Requires PHP: 7.4
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) exit;
 final class DataSquirrel_UTM {
     const OPTION = 'data_squirrel_utm_settings';
     const KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_keyword','utm_content','utm_id','utm_source_platform','utm_creative_format','utm_marketing_tactic','gclid','gbraid','wbraid','fbclid','msclkid','ttclid','li_fat_id','landing_page','referrer','captured_at'];
-    const VERSION = '1.6.2';
+    const VERSION = '1.7.0';
     public static function init() {
         add_action('wp_enqueue_scripts', [__CLASS__, 'enqueue'], 1);
         add_filter('gform_pre_validation', [__CLASS__, 'pre_validation']);
@@ -192,10 +192,11 @@ final class DataSquirrel_UTM {
         echo '<div class="wrap dsq"><header class="dsq-hero"><img src="' . esc_url(plugins_url('assets/data-squirrel-icon-256.png', __FILE__)) . '" alt=""><div><span class="dsq-kicker">LEAD ATTRIBUTION · V' . esc_html(self::VERSION) . '</span><h1>DataSquirrel</h1><h2>Capture. Stash. Connect.</h2><p>Never lose a lead’s trail. Capture campaign data and connect it to your Gravity Forms entries.</p><small>Developed by Stehan van Zyl | Functions Incorporated</small></div></header><div class="dsq-steps"><div><b>01 · Capture</b><p>Collect UTMs and advertising click IDs from the URL.</p></div><div><b>02 · Stash</b><p>Retain first-touch data in the current tab for up to 24 hours.</p></div><div><b>03 · Connect</b><p>Map attribution to native Gravity Forms hidden fields.</p></div></div>';
 
         if (!self::gf_ready()) { echo '<p>Gravity Forms is not active.</p></div>'; return; }
-        $tab = isset($_GET['tab']) && in_array($_GET['tab'],['mapping','reports'],true) ? $_GET['tab'] : 'overview';
+        $tab = isset($_GET['tab']) && in_array($_GET['tab'],['mapping','reports','sync'],true) ? $_GET['tab'] : 'overview';
         echo '<nav class="nav-tab-wrapper">';
-        foreach (['overview'=>'Squirrel Insights','mapping'=>'Squirrel Capture','reports'=>'Squirrel Reports'] as $key=>$label) echo '<a class="nav-tab '.($tab===$key?'nav-tab-active':'').'" href="'.esc_url(admin_url('admin.php?page=data-squirrel-utm&tab='.$key)).'">'.esc_html($label).'</a>';
+        foreach (['overview'=>'Squirrel Insights','mapping'=>'Squirrel Capture','reports'=>'Squirrel Reports','sync'=>'Squirrel Sync'] as $key=>$label) echo '<a class="nav-tab '.($tab===$key?'nav-tab-active':'').'" href="'.esc_url(admin_url('admin.php?page=data-squirrel-utm&tab='.$key)).'">'.esc_html($label).($key==='sync'?DataSquirrel_Sheets::nav_dot():'').'</a>';
         echo '</nav>';
+        if ($tab==='sync') { DataSquirrel_Sheets::render(); echo '<footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>'; return; }
         if ($tab!=='mapping') { self::report(); echo '</div>'; return; }
         self::capture_tab();
         echo '<footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>';
@@ -331,3 +332,5 @@ final class DataSquirrel_UTM {
 DataSquirrel_UTM::init();
 
 require_once __DIR__ . '/includes/github-updater.php';
+require_once __DIR__ . '/includes/sheets.php';
+register_deactivation_hook(__FILE__, ['DataSquirrel_Sheets', 'deactivate']);
