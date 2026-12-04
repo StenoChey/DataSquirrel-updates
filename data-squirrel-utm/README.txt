@@ -1,0 +1,53 @@
+=== DataSquirrel – UTM Tracking for Gravity Forms ===
+Tags: utm, attribution, gravity forms, marketing, tracking
+Requires PHP: 7.4
+Stable tag: 1.6.0
+
+Capture. Stash. Connect. Never lose a lead's trail.
+
+== Description ==
+DataSquirrel captures first-touch campaign attribution and maps it to native Gravity Forms hidden fields. Developed by Stehan van Zyl | Functions Incorporated.
+
+Supports standard and additional UTMs, configurable custom utm_* keys, advertising click IDs, landing page, referrer and capture timestamp. Automatic matching and manual mapping are supported. No external API, RED-i, webhook or separate attribution database.
+
+== Installation ==
+1. Deactivate the original UTM plugin or Steno, if installed.
+2. Upload the DataSquirrel ZIP via Plugins > Add New > Upload Plugin and activate.
+3. Add native Hidden fields to Gravity Forms, with labels such as utm_source, utm_medium and utm_campaign.
+4. Open DataSquirrel in the WordPress admin menu and review mappings. Manual mappings take precedence. No fields are automatically created.
+5. Clear page caches after changing settings.
+
+== Frequently Asked Questions ==
+= How long is data retained? =
+First tagged visit in the current browser tab, up to 24 hours. Later tagged visits do not overwrite the existing record during that window. If sessionStorage is blocked, same-page capture can still work.
+= Does it use cookies? =
+No cookies or localStorage. It uses sessionStorage. Session storage and advertising click IDs may require consent; no consent manager integration is included. Configure your consent solution to gate the capture script where required.
+= Does it send data to third parties? =
+No background network requests. Data is submitted with the form and saved in mapped native entry fields. Landing page and referrer omit query strings and fragments.
+= How can I test it? =
+Visit a form page with ?utm_source=facebook&utm_medium=paid_social&utm_campaign=datasquirrel_test, navigate within the same tab, submit, and inspect Forms > Entries. Test AJAX and multi-page forms separately.
+= Will existing mappings survive? =
+DataSquirrel 1.0.0 settings retain the same option key. Steno and older original plugin mappings are not migrated. Historical entries are not modified.
+
+== Changelog ==
+= 1.1.0 =
+Branded admin dashboard, mascot menu icon, collapsible form mappings, mapped-field counts, tagline and improved documentation. Removed legacy Steno payload fallback.
+= 1.0.0 =
+Initial standalone DataSquirrel release.
+
+== Release notes ==
+WordPress and Gravity Forms are required. PHP and JavaScript syntax checks are not a substitute for live integration testing. WordPress compatibility, directory listing eligibility and licensing have not been formally verified.
+
+1.4.0: Added Insights reporting with per-form/date filters, source percentages of active entries and mapping warnings. No extra database. Reports use current mappings; historical missing data stays unattributed. Limit 50,000 entries per report.
+
+1.4.0 — Squirrel Capture, Insights and Reports
+Calendar-month reporting and previous-month comparisons, per-form source shares, top campaigns, print/save-as-PDF manually via browser. No scheduled emails. Current month compared with full previous month and labeled incomplete. The former rolling period filters are replaced by calendar-month selection. Each month's scan is capped at 50,000 entries; no partial report is shown. Existing capture settings are retained. Reports use current mappings and active entries only.
+
+Version 1.4.0: Squirrel Capture includes a per-form Add missing tracking fields button. Save pending settings first. Native hidden fields are appended and automatically matched via their admin labels. Includes configured custom UTM keys. Back up forms and test on staging before use.
+
+
+= 1.5.0 =
+Per-form opt-in tracking selection. Apply creates only selected missing hidden fields. Deselecting stops future DataSquirrel population without deleting Gravity Forms fields or historical data. Existing mappings are initially selected on upgrade; new forms start with none unless matching fields already exist. Reports retain historical mappings.
+
+= 1.6.0 =
+GitHub stable-release update channel. Public releases only; no credential embedded. WordPress 5.8+ required for update discovery. Front-end attribution still makes no external network requests; WordPress update checks contact GitHub.
