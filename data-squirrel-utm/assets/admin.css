@@ -42,3 +42,12 @@
 @media(max-width:782px){.dsq-sync-grid{grid-template-columns:1fr}.dsq-buttons{flex-direction:column}}
 .dsq .dsq-settings-keys select{width:auto;min-width:220px;max-width:280px}.dsq-settings-keys .button,.dsq-buttons .button{white-space:nowrap}
 .dsq input,.dsq select{box-sizing:border-box}
+
+/* Features tab */
+.dsq .nav-tab.dsq-tab-features{float:right;margin-right:0}
+.dsq-feature-list{margin:18px 0 0;padding:0;list-style:none;border-top:1px solid #f0ebe3}
+.dsq-feature-list li{display:flex;align-items:flex-start;gap:16px;padding:16px 4px;border-bottom:1px solid #f0ebe3;margin:0}
+.dsq-feature-list li>div{flex:1}.dsq-feature-list strong{font-size:14px;color:#24334a}.dsq-feature-list p{margin:4px 0 0;color:#50575e;max-width:640px}
+.dsq-feature-list .dsq-switch{margin-top:2px}.dsq-feature-list .dsq-switch input[disabled]+span{opacity:.55;cursor:not-allowed}
+.dsq-locked{background:#f0f6fc;border-left:4px solid #2271b1;padding:8px 12px;margin:12px 0 0}
+@media(max-width:782px){.dsq .nav-tab.dsq-tab-features{float:none;margin-left:.5em}}

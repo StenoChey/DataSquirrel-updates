@@ -27,6 +27,13 @@ final class DataSquirrel_Sheets {
         return $s;
     }
     public static function deactivate() { wp_clear_scheduled_hook(self::HOOK); }
+    private static function enabled() { return DataSquirrel_UTM::feature_on('sync'); }
+    /** Called when the Google Sheets sync feature is switched: off removes the schedule, on restores the saved one. */
+    public static function apply_feature($on) {
+        if (!$on) { wp_clear_scheduled_hook(self::HOOK); return; }
+        $freq = self::opt()['frequency'];
+        if ($freq !== 'manual' && isset(self::FREQ[$freq]) && !wp_next_scheduled(self::HOOK)) wp_schedule_event(time() + 60, $freq, self::HOOK);
+    }
 
     // ---------- storage ----------
     private static function opt() {
@@ -50,6 +57,7 @@ final class DataSquirrel_Sheets {
     private static function guard($nonce) {
         if (!current_user_can('manage_options')) wp_die('Not permitted', 403);
         check_admin_referer($nonce);
+        if (!self::enabled()) wp_die('Google Sheets sync is switched off on this site (DataSquirrel > Features).', 403);
     }
     private static function notice($type, $msg) { set_transient('dsq_sync_notice_' . get_current_user_id(), [$type, $msg], 120); }
     private static function back($open = 0) {
@@ -86,6 +94,7 @@ final class DataSquirrel_Sheets {
     }
     public static function callback() {
         if (!current_user_can('manage_options')) wp_die('Not permitted', 403);
+        if (!self::enabled()) wp_die('Google Sheets sync is switched off on this site (DataSquirrel > Features).', 403);
         $key = 'dsq_oauth_state_' . get_current_user_id();
         $expected = get_transient($key); delete_transient($key);
         $state = isset($_GET['state']) && is_string($_GET['state']) ? wp_unslash($_GET['state']) : '';
@@ -269,6 +278,7 @@ final class DataSquirrel_Sheets {
         return $error ? new WP_Error('dsq_sync', $error) : $added;
     }
     public static function cron() {
+        if (!self::enabled()) { wp_clear_scheduled_hook(self::HOOK); return; }
         if (!class_exists('GFAPI') || !self::connected()) return;
         $o = self::opt(); $o['last_run'] = time(); self::put($o);
         foreach (array_keys($o['forms']) as $id) self::sync_form($id);

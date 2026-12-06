@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DataSquirrel – UTM Tracking for Gravity Forms
  * Description: First-touch campaign attribution for all Gravity Forms, with automatic and manual hidden field mapping, and entry sync to Google Sheets.
- * Version: 1.7.0
+ * Version: 1.8.0
  * Update URI: https://github.com/StenoChey/DataSquirrel-updates
  * Requires at least: 5.8
  * Requires PHP: 7.4
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) exit;
 final class DataSquirrel_UTM {
     const OPTION = 'data_squirrel_utm_settings';
     const KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_keyword','utm_content','utm_id','utm_source_platform','utm_creative_format','utm_marketing_tactic','gclid','gbraid','wbraid','fbclid','msclkid','ttclid','li_fat_id','landing_page','referrer','captured_at'];
-    const VERSION = '1.7.0';
+    const VERSION = '1.8.0';
     public static function init() {
         add_action('wp_enqueue_scripts', [__CLASS__, 'enqueue'], 1);
         add_filter('gform_pre_validation', [__CLASS__, 'pre_validation']);
@@ -23,6 +23,69 @@ final class DataSquirrel_UTM {
         add_action('admin_menu', [__CLASS__, 'admin_menu']);
         add_action('admin_post_data_squirrel_utm_save', [__CLASS__, 'save']);
         add_action('admin_post_dsq_save_form', [__CLASS__, 'save_form']);
+        add_action('admin_post_dsq_features', [__CLASS__, 'save_features']);
+    }
+    // ---------- feature switches ----------
+    const FEATURES_OPTION = 'data_squirrel_features';
+    const FEATURES = [
+        'utm'     => ['UTM tracking', 'Captures UTMs and ad click IDs from the page URL and fills the mapped hidden fields when a form is submitted. Adds the Squirrel Capture tab.'],
+        'reports' => ['Reporting', 'Monthly lead-source insights and printable reports from your Gravity Forms entries. Adds the Squirrel Insights and Squirrel Reports tabs.'],
+        'sync'    => ['Google Sheets sync', 'Writes Gravity Forms entries to Google Sheets on a schedule or on demand. Adds the Squirrel Sync tab.'],
+    ];
+    /** Features locked in wp-config.php: define('DATASQUIRREL_FEATURES', 'utm,reports'); lists the ones that are on. */
+    public static function features_locked() { return defined('DATASQUIRREL_FEATURES') && is_string(DATASQUIRREL_FEATURES); }
+    public static function features() {
+        if (self::features_locked()) {
+            $on = preg_split('/[\s,]+/', strtolower(DATASQUIRREL_FEATURES), -1, PREG_SPLIT_NO_EMPTY);
+            $out = [];
+            foreach (array_keys(self::FEATURES) as $k) $out[$k] = in_array($k, $on, true);
+            return $out;
+        }
+        $saved = get_option(self::FEATURES_OPTION, null);
+        if (!is_array($saved)) {
+            // Before 1.8.0 everything was on: keep tracking and reports, keep sync only where it was already set up.
+            $sheets = get_option('data_squirrel_sheets', []);
+            $saved = ['utm' => true, 'reports' => true, 'sync' => is_array($sheets) && (!empty($sheets['refresh_token']) || !empty($sheets['client_id']))];
+        }
+        $out = [];
+        foreach (array_keys(self::FEATURES) as $k) $out[$k] = !empty($saved[$k]);
+        return $out;
+    }
+    public static function feature_on($key) { return !empty(self::features()[$key]); }
+    public static function save_features() {
+        if (!current_user_can('manage_options')) wp_die('Not permitted', 403);
+        check_admin_referer('dsq_features');
+        if (!self::features_locked()) {
+            $on = isset($_POST['features']) && is_array($_POST['features']) ? array_map('strval', wp_unslash($_POST['features'])) : [];
+            $new = [];
+            foreach (array_keys(self::FEATURES) as $k) $new[$k] = in_array($k, $on, true);
+            update_option(self::FEATURES_OPTION, $new, false);
+            DataSquirrel_Sheets::apply_feature($new['sync']);
+        }
+        wp_safe_redirect(admin_url('admin.php?page=data-squirrel-utm&tab=features&saved=1')); exit;
+    }
+    private static function tabs() {
+        $tabs = [];
+        if (self::feature_on('reports')) $tabs['overview'] = 'Squirrel Insights';
+        if (self::feature_on('utm')) $tabs['mapping'] = 'Squirrel Capture';
+        if (self::feature_on('reports')) $tabs['reports'] = 'Squirrel Reports';
+        if (self::feature_on('sync')) $tabs['sync'] = 'Squirrel Sync';
+        $tabs['features'] = 'Features';
+        return $tabs;
+    }
+    private static function features_tab() {
+        if (isset($_GET['saved'])) echo '<div class="notice notice-success is-dismissible"><p><strong>Features saved.</strong> Turned-off features stop running; their settings and data are kept for when you turn them back on.</p></div>';
+        $locked = self::features_locked(); $on = self::features();
+        echo '<form class="dsq-panel dsq-features" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="dsq_features">';
+        wp_nonce_field('dsq_features');
+        echo '<h2>Features</h2><p>Choose which parts of DataSquirrel run on this site. A feature that is off does nothing and its tab is hidden; its settings, fields and entries stay.</p>';
+        if ($locked) echo '<p class="dsq-locked">These switches are set in <code>wp-config.php</code> (<code>DATASQUIRREL_FEATURES</code>) for this environment and cannot be changed here.</p>';
+        echo '<ul class="dsq-feature-list">';
+        foreach (self::FEATURES as $key => $info) {
+            echo '<li><label class="dsq-switch"><input type="checkbox" name="features[]" value="'.esc_attr($key).'" aria-label="'.esc_attr($info[0]).'" '.checked($on[$key], true, false).($locked ? ' disabled' : '').'><span aria-hidden="true"></span></label><div><strong>'.esc_html($info[0]).'</strong><p>'.esc_html($info[1]).'</p></div>'.($on[$key] ? '<span class="dsq-pill dsq-pill-ok">On</span>' : '<span class="dsq-pill dsq-pill-off">Off</span>').'</li>';
+        }
+        echo '</ul>';
+        echo '<div class="dsq-form-foot"><p class="description">Per environment: add <code>define( \'DATASQUIRREL_FEATURES\', \'utm,reports\' );</code> to wp-config.php to fix which features are on (leave one out to switch it off).</p>'.($locked ? '' : '<button class="button button-primary">Save features</button>').'</div></form>';
     }
     private static function settings() {
         $s = get_option(self::OPTION, []);
@@ -53,7 +116,7 @@ final class DataSquirrel_UTM {
         return $visibility === 'hidden' && in_array($type, ['text', 'textarea'], true);
     }
     public static function enqueue() {
-        if (!self::gf_ready() || empty(self::settings()['enabled'])) return;
+        if (!self::feature_on('utm') || !self::gf_ready() || empty(self::settings()['enabled'])) return;
         wp_enqueue_script('data-squirrel-utm', plugins_url('assets/capture.js', __FILE__), [], self::VERSION, false);
         $maps = [];
         foreach (GFAPI::get_forms() as $form) $maps[(string)$form['id']] = self::maps_for_form($form);
@@ -91,7 +154,7 @@ final class DataSquirrel_UTM {
         return $form;
     }
     public static function pre_submission($form) {
-        if (empty(self::settings()['enabled'])) return;
+        if (!self::feature_on('utm') || empty(self::settings()['enabled'])) return;
         $raw = $_POST['_data_squirrel_utm_payload'] ?? '';
         if (!is_string($raw) || strlen($raw) > 32000) return;
         $decoded = json_decode(wp_unslash($raw), true);
@@ -191,11 +254,13 @@ final class DataSquirrel_UTM {
         if (!current_user_can('manage_options')) wp_die('Not permitted');
         echo '<div class="wrap dsq"><header class="dsq-hero"><img src="' . esc_url(plugins_url('assets/data-squirrel-icon-256.png', __FILE__)) . '" alt=""><div><span class="dsq-kicker">LEAD ATTRIBUTION · V' . esc_html(self::VERSION) . '</span><h1>DataSquirrel</h1><h2>Capture. Stash. Connect.</h2><p>Never lose a lead’s trail. Capture campaign data and connect it to your Gravity Forms entries.</p><small>Developed by Stehan van Zyl | Functions Incorporated</small></div></header><div class="dsq-steps"><div><b>01 · Capture</b><p>Collect UTMs and advertising click IDs from the URL.</p></div><div><b>02 · Stash</b><p>Retain first-touch data in the current tab for up to 24 hours.</p></div><div><b>03 · Connect</b><p>Map attribution to native Gravity Forms hidden fields.</p></div></div>';
 
-        if (!self::gf_ready()) { echo '<p>Gravity Forms is not active.</p></div>'; return; }
-        $tab = isset($_GET['tab']) && in_array($_GET['tab'],['mapping','reports','sync'],true) ? $_GET['tab'] : 'overview';
+        $tabs = self::tabs();
+        $tab = isset($_GET['tab']) && is_string($_GET['tab']) && isset($tabs[$_GET['tab']]) ? $_GET['tab'] : array_key_first($tabs);
         echo '<nav class="nav-tab-wrapper">';
-        foreach (['overview'=>'Squirrel Insights','mapping'=>'Squirrel Capture','reports'=>'Squirrel Reports','sync'=>'Squirrel Sync'] as $key=>$label) echo '<a class="nav-tab '.($tab===$key?'nav-tab-active':'').'" href="'.esc_url(admin_url('admin.php?page=data-squirrel-utm&tab='.$key)).'">'.esc_html($label).($key==='sync'?DataSquirrel_Sheets::nav_dot():'').'</a>';
+        foreach ($tabs as $key=>$label) echo '<a class="nav-tab '.($tab===$key?'nav-tab-active':'').($key==='features'?' dsq-tab-features':'').'" href="'.esc_url(admin_url('admin.php?page=data-squirrel-utm&tab='.$key)).'">'.esc_html($label).($key==='sync'?DataSquirrel_Sheets::nav_dot():'').'</a>';
         echo '</nav>';
+        if ($tab==='features') { self::features_tab(); echo '<footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>'; return; }
+        if (!self::gf_ready()) { echo '<p>Gravity Forms is not active.</p></div>'; return; }
         if ($tab==='sync') { DataSquirrel_Sheets::render(); echo '<footer class="dsq-footer">DataSquirrel · Built by Stehan van Zyl | Functions Incorporated</footer></div>'; return; }
         if ($tab!=='mapping') { self::report(); echo '</div>'; return; }
         self::capture_tab();

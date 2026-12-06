@@ -2,7 +2,7 @@
 Tags: utm, attribution, gravity forms, google sheets, tracking
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,12 @@ Supports standard and additional UTMs, configurable custom utm_* keys, advertisi
 3. Open DataSquirrel > Squirrel Capture and open a form. Tick the data to store (or use Common UTMs) and click Save tracking. DataSquirrel adds a Hidden field for each ticked item that has no field yet.
 4. Already have hidden fields? Choose them under Stored in. Fields labelled with the key (for example utm_campaign) are matched automatically. Manual choices take precedence.
 5. Clear page caches after changing settings.
+
+== Features ==
+DataSquirrel > Features switches each part on or off for this site: UTM tracking (capture and hidden-field filling, Squirrel Capture tab), Reporting (Squirrel Insights and Squirrel Reports tabs) and Google Sheets sync (Squirrel Sync tab and its schedule). A feature that is off does nothing and its tab is hidden; its settings, fields and entries are kept.
+To fix the features per environment, add to wp-config.php, listing the ones that are on:
+define( 'DATASQUIRREL_FEATURES', 'utm,reports' );
+The switches on the Features tab are then locked. Updating from an older version keeps UTM tracking and Reporting on, and Google Sheets sync on only where it was already set up.
 
 == Squirrel Sync (Google Sheets) ==
 1. Open DataSquirrel > Squirrel Sync and follow the one-time setup: create a Google Cloud project, turn on the Google Sheets API, set up the consent screen (Internal for Google Workspace; otherwise External and Publish app, because Testing mode signs you out after 7 days), and create a Web application client with the redirect URI shown on the screen.
@@ -43,6 +49,8 @@ DataSquirrel 1.0.0 settings retain the same option key. Steno and older original
 Updates arrive in Plugins > Updates from the plugin's GitHub releases (github.com/StenoChey/DataSquirrel-updates). No account or key is needed.
 
 == Changelog ==
+= 1.8.0 =
+Features tab: switch UTM tracking, Reporting and Google Sheets sync on or off per site, or lock them per environment with DATASQUIRREL_FEATURES in wp-config.php. Turned-off features stop running (no front-end script, no field filling, no sync schedule) and their tabs are hidden; settings are kept.
 = 1.7.0 =
 Squirrel Sync: write Gravity Forms entries to Google Sheets with your own Google sign-in. Per form: spreadsheet (existing or created), tab, fields, and a start from all or only new entries. Schedule via WP-Cron (manual, 15 minutes, hourly, twice daily, daily), Sync now buttons, and connection and last-sync status on the screen.
 = 1.6.2 =
